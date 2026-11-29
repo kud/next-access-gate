@@ -37,7 +37,11 @@ export const gate = createAccessGate({
   secret: process.env.ACCESS_GATE_SECRET,
   whenUnset: "closed",
   allow: ["/og", "/api/health"],
-  paths: { page: "/access", verify: "/access/verify", logout: "/access/logout" },
+  paths: {
+    page: "/access",
+    verify: "/access/verify",
+    logout: "/access/logout",
+  },
 })
 ```
 
@@ -77,7 +81,13 @@ import { AccessGatePage } from "@kud/next-access-gate/page"
 import { gate } from "../../access-gate"
 
 export default function Page(props: PageProps<"/access">) {
-  return <AccessGatePage gate={gate} searchParams={props.searchParams} title="Acme, private preview" />
+  return (
+    <AccessGatePage
+      gate={gate}
+      searchParams={props.searchParams}
+      title="Acme, private preview"
+    />
+  )
 }
 ```
 
@@ -85,10 +95,10 @@ A sign-out link is a plain form: `<form method="post" action="/access/logout"><b
 
 ## Environment variables
 
-| Variable             | Required    | Meaning                                                                                        |
-| -------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| `ACCESS_GATE_CODES`  | yes         | Comma-separated access codes. Whitespace is trimmed and empty entries are dropped.             |
-| `ACCESS_GATE_SECRET` | recommended | Signing secret of at least 32 random characters, for example `openssl rand -base64 32`.         |
+| Variable             | Required    | Meaning                                                                                 |
+| -------------------- | ----------- | --------------------------------------------------------------------------------------- |
+| `ACCESS_GATE_CODES`  | yes         | Comma-separated access codes. Whitespace is trimmed and empty entries are dropped.      |
+| `ACCESS_GATE_SECRET` | recommended | Signing secret of at least 32 random characters, for example `openssl rand -base64 32`. |
 
 On Vercel, set them per environment (Production, Preview) and redeploy. Both are read on the server only; the page and client entries never touch them, and the test suite checks that neither the built entries nor the example's browser bundles contain them.
 
@@ -131,7 +141,7 @@ Always public: `/_next/…`, the three gate routes, `/favicon.ico` and `/robots.
 
 Public by default: the root-level metadata images, by exact path, so link previews still render when you paste the URL into a chat. That is `/opengraph-image` and `/twitter-image` (bare or with `.png`, `.jpg`, `.jpeg` or `.gif`), `/icon` (bare or with `.ico`, `.png`, `.jpg`, `.jpeg` or `.svg`) and `/apple-icon` (bare or with `.png`, `.jpg` or `.jpeg`); the full list is exported as `DEFAULT_METADATA_IMAGES`. Nested ones such as `/blog/opengraph-image` stay behind the wall unless you list them: `publicMetadataImages` takes an array of exact paths instead (`[...DEFAULT_METADATA_IMAGES, "/blog/opengraph-image"]`), or `false` if the preview image itself is confidential. Names are never matched by pattern, so a page or route that merely ends in `icon` or `.png` is not exposed.
 
-`allow` adds your own entries. A string matches that path and everything below it (`"/og"` matches `/og` and `/og/cover`, not `/ogre`); `"/"` matches the home page only; a `RegExp` is tested against the pathname.
+`allow` adds your own entries. A string matches that path and everything below it (`"/og"` matches `/og` and `/og/cover`, not `/ogre`); `"/"` matches the home page only; a `RegExp` is tested against the pathname. Because a string is a prefix, it also exposes any dynamic route under that path, so list exact files or a folder that only holds static assets. Files in `public/` stay gated unless you allow them, and anything secret never belongs in `public/` in the first place.
 
 Everything else needs a valid cookie. Without one, `/api/*` gets `401` JSON and pages get a `307` to the gate with `?next=` set to the original path and query. After a valid cookie, responses carry `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-store`, which replaces the `s-maxage` Next.js would otherwise send for a static page; a CDN in front of the app therefore never caches protected content for the next visitor.
 
@@ -147,7 +157,8 @@ import { headers } from "next/headers"
 import { gate } from "./access-gate"
 
 export const saveNote = async (note: string) => {
-  if (!(await gate.isAuthenticated(await headers()))) throw new Error("unauthorised")
+  if (!(await gate.isAuthenticated(await headers())))
+    throw new Error("unauthorised")
   // …
 }
 ```
@@ -220,18 +231,18 @@ Any page that posts `code` and `next` to the verify route works, either as `appl
 
 ## Options
 
-| Option                 | Default                                                | Notes                                                       |
-| ---------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
-| `codes`                | required                                               | Comma-separated string or array.                            |
-| `secret`               | none                                                   | See above. Warns under 32 characters.                       |
-| `whenUnset`            | `"closed"` (`"open"` when `NODE_ENV` is `development`) | `"closed"` or `"open"`.                                     |
-| `enabledIn`            | always enabled                                         | Subset of `"production"`, `"preview"`, `"development"`.     |
-| `allow`                | `[]`                                                   | Strings or regular expressions.                             |
-| `paths`                | `/access`, `/access/verify`, `/access/logout`          | Keep them in sync with your route files.                    |
-| `caseSensitive`        | `false`                                                |                                                             |
-| `maxAge`               | 30 days                                                | Seconds.                                                    |
-| `publicMetadataImages` | `true`                                                 | `true`, `false` or an array of exact paths. See above.      |
-| `failureDelayMs`       | `400`                                                  | Delay before answering a wrong code.                        |
+| Option                 | Default                                                | Notes                                                   |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
+| `codes`                | required                                               | Comma-separated string or array.                        |
+| `secret`               | none                                                   | See above. Warns under 32 characters.                   |
+| `whenUnset`            | `"closed"` (`"open"` when `NODE_ENV` is `development`) | `"closed"` or `"open"`.                                 |
+| `enabledIn`            | always enabled                                         | Subset of `"production"`, `"preview"`, `"development"`. |
+| `allow`                | `[]`                                                   | Strings or regular expressions.                         |
+| `paths`                | `/access`, `/access/verify`, `/access/logout`          | Keep them in sync with your route files.                |
+| `caseSensitive`        | `false`                                                |                                                         |
+| `maxAge`               | 30 days                                                | Seconds.                                                |
+| `publicMetadataImages` | `true`                                                 | `true`, `false` or an array of exact paths. See above.  |
+| `failureDelayMs`       | `400`                                                  | Delay before answering a wrong code.                    |
 
 The returned gate exposes `proxy`, `verify`, `logout`, `isAuthenticated(requestOrHeaders)`, `paths` and `status` (`"active"`, `"open"`, `"unconfigured"` or `"disabled"`).
 
