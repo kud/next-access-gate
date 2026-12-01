@@ -1,0 +1,76 @@
+name: release
+
+# Publishes the version in package.json to npm and tags it, using npm trusted
+# publishing (OIDC): no npm token is stored anywhere.
+# Run it by hand (workflow_dispatch) on main: it tags the current package.json
+# version, then publishes with provenance. If that version is already on npm
+# (for instance the first release, published by hand), it stops without
+# tagging or publishing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Check the version
+        id: version
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::Run the release from main."; exit 1; }
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::notice::$name@$version is already on npm: nothing to publish. Bump the version to release again."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag the version
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # A tag left by an earlier run whose publish failed is reused, but
+          # only when it points at a commit that carries this same version.
+          version="${TAG#v}"
+          existing=$(git rev-list -n 1 "$TAG" 2>/dev/null || true)
+          if [[ -n "$existing" ]]; then
+            tagged_version=$(git show "$existing:package.json" | node -p "JSON.parse(require('fs').readFileSync(0)).version")
+            [[ "$tagged_version" == "$version" ]] || { echo "::error::$TAG points at $existing, which is not version $version."; exit 1; }
+            echo "Reusing $TAG at $existing"
+          else
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+            echo "Tagged $TAG at $GITHUB_SHA"
+          fi
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - if: steps.version.outputs.publish == 'true'
+        run: npm install -g npm@latest
+      - if: steps.version.outputs.publish == 'true'
+        run: npm ci
+      - if: steps.version.outputs.publish == 'true'
+        run: npm run typecheck
+      - if: steps.version.outputs.publish == 'true'
+        run: npm test
+      - if: steps.version.outputs.publish == 'true'
+        run: npm run build
+      - if: steps.version.outputs.publish == 'true'
+        run: npm publish --provenance --access public
