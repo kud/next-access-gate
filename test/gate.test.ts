@@ -136,6 +136,29 @@ describe("verify and cookie round-trip", () => {
     expect(response.headers.get("location")).toBe(`${ORIGIN}/`)
   })
 
+  it.each(["/.//other.example/x", "/a/..//other.example/x", "/%2e//other.example/x"])(
+    "keeps every answer on this site when next is %j",
+    async (next) => {
+      for (const gate of [gateWith(), gateWith({ codes: "", secret: "", whenUnset: "open" })]) {
+        const form = await gate.verify(postForm({ code: CODE, next }))
+        expect(form.headers.get("location")).toBe(`${ORIGIN}/`)
+        expect(await (await gate.verify(postJson({ code: CODE, next }))).json()).toEqual({ ok: true, next: "/" })
+      }
+      const failed = await gateWith().verify(postForm({ code: "wrong", next }))
+      expect(new URL(failed.headers.get("location")!).searchParams.get("next")).toBe("/")
+    },
+  )
+
+  it.each(["/deck?slide=3&view=full", "/docs//page", "/caf%C3%A9/a%2Fb"])(
+    "brings the visitor back to %s after the code",
+    async (path) => {
+      const gate = gateWith()
+      const next = new URL((await gate.proxy(get(path))).headers.get("location")!).searchParams.get("next")!
+      const response = await gate.verify(postForm({ code: CODE, next }))
+      expect(response.headers.get("location")).toBe(`${ORIGIN}${path}`)
+    },
+  )
+
   it("speaks JSON", async () => {
     const gate = gateWith()
     const ok = await gate.verify(postJson({ code: "QUIET-orchard-signal", next: "/deck" }))

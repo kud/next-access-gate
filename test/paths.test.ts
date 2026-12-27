@@ -7,6 +7,18 @@ describe("safeNext", () => {
     ["/deck?slide=3#notes", "/deck?slide=3#notes"],
     ["/", "/"],
     ["/a/../b", "/b"],
+    ["/./b", "/b"],
+    ["/docs//page", "/docs//page"],
+    ["/search?next=//other.example&q=a%20b", "/search?next=//other.example&q=a%20b"],
+    ["/go?to=https://other.example/x#//y", "/go?to=https://other.example/x#//y"],
+    ["/caf%C3%A9/a%2Fb/?x=1&x=2#top", "/caf%C3%A9/a%2Fb/?x=1&x=2#top"],
+    ["/été", "/%C3%A9t%C3%A9"],
+    ["/%5cother.example", "/%5cother.example"],
+    ["/%2F/other.example", "/%2F/other.example"],
+    ["/?a=1", "/?a=1"],
+    ["/#a", "/#a"],
+    ["/deck?", "/deck"],
+    ["/deck#", "/deck"],
   ])("keeps the same-site path %s", (input, expected) => {
     expect(safeNext(input)).toBe(expected)
   })
@@ -31,6 +43,37 @@ describe("safeNext", () => {
     expect(result.startsWith("/")).toBe(true)
     expect(result.startsWith("//")).toBe(false)
     if (input !== "/%0d%0aSet-Cookie:x") expect(result).toBe("/")
+  })
+
+  it.each([
+    "/.//other.example",
+    "/..//other.example",
+    "/a/..//other.example",
+    "/a/b/../..//other.example/x?y=1#z",
+    "/%2e//other.example",
+    "/%2E%2e//other.example",
+    "/.%2e//other.example",
+    "/a/%2e%2E//other.example",
+    "/././/other.example",
+    "/.///other.example",
+    "/.//",
+    "/.//user@other.example:8080/",
+    "/.\\/other.example",
+    "/./\\other.example",
+    "/.\t//other.example",
+    "/.\n//other.example",
+    "///other.example",
+  ])("falls back when %j does not resolve to a path on this site", (input) => {
+    expect(safeNext(input)).toBe("/")
+    expect(safeNext(input, DEFAULT_PATHS, "/home")).toBe("/home")
+  })
+
+  it("returns a path that a second pass leaves unchanged", () => {
+    for (const input of ["/deck?slide=3#notes", "/a/../b", "/docs//page", "/été", "/.//x", "/a/..//x"]) {
+      const once = safeNext(input)
+      expect(safeNext(once)).toBe(once)
+      expect(new URL(once, "https://demo.example").origin).toBe("https://demo.example")
+    }
   })
 
   it("never redirects back into the gate itself", () => {

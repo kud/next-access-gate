@@ -165,7 +165,7 @@ export const saveNote = async (note: string) => {
 
 ## How it works
 
-- **Verify** accepts a form post (`303` to `next` on success, `303` back to the page with `?error=1&next=…` on failure) or JSON (`{ code, next }` answered with `{ ok, next }` or `401`). `next` is reduced to a same-site path; protocol-relative URLs, backslashes, absolute URLs and the gate's own routes fall back to `/`.
+- **Verify** accepts a form post (`303` to `next` on success, `303` back to the page with `?error=1&next=…` on failure) or JSON (`{ code, next }` answered with `{ ok, next }` or `401`). `next` is reduced to a same-site path; protocol-relative URLs, backslashes, absolute URLs, anything else that does not resolve to a path on the same site, and the gate's own routes fall back to `/`.
 - **Codes** are compared by HMAC-ing the submitted code and every configured code with the key, then comparing digests in constant time, always across the whole list.
 - **The cookie** is `v1.<kid>.<exp>.<sig>`: `kid` is the first 8 bytes of `HMAC(key, "kid:" + code)`, `exp` is a Unix timestamp (30 days by default, fixed, not sliding), and `sig` is `HMAC-SHA-256(key, "v1.<kid>.<exp>")`, base64url-encoded. It is checked for version, signature, expiry and a `kid` that belongs to a current code.
 - **Cookie attributes**: `__Host-access-gate` with `Secure; Path=/` and no `Domain` over HTTPS; `access-gate` over plain HTTP such as `http://localhost`. Always `HttpOnly; SameSite=Lax; Max-Age=<maxAge>`.

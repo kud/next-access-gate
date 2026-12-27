@@ -66,6 +66,16 @@ export const isPublicPath = (rawPathname: string, options: PublicPathOptions): b
 
 const PLACEHOLDER_ORIGIN = "http://next-access-gate.invalid"
 
+const pathOf = (url: URL): string => `${url.pathname}${url.search}${url.hash}`
+
+// The browser resolves the returned string again, so it must still be the same
+// path on the same site once it is read on its own.
+const isStablePath = (path: string): boolean => {
+  if (path.startsWith("//")) return false
+  const url = new URL(path, PLACEHOLDER_ORIGIN)
+  return url.origin === PLACEHOLDER_ORIGIN && pathOf(url) === path
+}
+
 export const safeNext = (
   value: unknown,
   paths: GatePaths = DEFAULT_PATHS,
@@ -86,5 +96,6 @@ export const safeNext = (
   if (pathname === paths.verify || pathname === paths.logout || pathname === paths.page) {
     return fallback
   }
-  return `${url.pathname}${url.search}${url.hash}`
+  const path = pathOf(url)
+  return isStablePath(path) ? path : fallback
 }
